@@ -125,6 +125,97 @@ describe('toOpenAIMessages', () => {
 		expect(result).toEqual([{ role: 'tool', tool_call_id: 'call-1', content: 'line1\nline2' }]);
 	});
 
+	describe('tool result data parts', () => {
+		const png = (byte: number) => new vscode.LanguageModelDataPart(new Uint8Array([byte]), 'image/png');
+		const pngUrl = (byte: number) => `data:image/png;base64,${Buffer.from([byte]).toString('base64')}`;
+
+		it('sends an image returned by a tool in a user message after the tool result', () => {
+			const result = toOpenAIMessages([
+				userMessage([
+					new vscode.LanguageModelToolResultPart('call-1', [new vscode.LanguageModelTextPart('Screenshot taken'), png(1)])
+				])
+			]);
+
+			expect(result).toEqual([
+				{
+					role: 'tool',
+					tool_call_id: 'call-1',
+					content: 'Screenshot taken\n[image/png returned by the tool, attached in the next user message]'
+				},
+				{
+					role: 'user',
+					content: [
+						{ type: 'text', text: 'Image output of tool call call-1:' },
+						{ type: 'image_url', image_url: { url: pngUrl(1) } }
+					]
+				}
+			]);
+		});
+
+		it('keeps parallel tool results adjacent when they arrive as separate messages', () => {
+			const result = toOpenAIMessages([
+				assistantMessage([
+					new vscode.LanguageModelToolCallPart('call-1', 'screenshot', {}),
+					new vscode.LanguageModelToolCallPart('call-2', 'screenshot', {})
+				]),
+				userMessage([new vscode.LanguageModelToolResultPart('call-1', [png(1)])]),
+				userMessage([new vscode.LanguageModelToolResultPart('call-2', [png(2)])]),
+				assistantMessage([new vscode.LanguageModelTextPart('done')])
+			]);
+
+			expect(result.map((m) => m.role)).toEqual(['assistant', 'tool', 'tool', 'user', 'assistant']);
+			expect(result[3].content).toEqual([
+				{ type: 'text', text: 'Image output of tool call call-1:' },
+				{ type: 'image_url', image_url: { url: pngUrl(1) } },
+				{ type: 'text', text: 'Image output of tool call call-2:' },
+				{ type: 'image_url', image_url: { url: pngUrl(2) } }
+			]);
+		});
+
+		it('places tool images before user text from the same message', () => {
+			const result = toOpenAIMessages([
+				userMessage([
+					new vscode.LanguageModelToolResultPart('call-1', [png(1)]),
+					new vscode.LanguageModelTextPart('what do you see?')
+				])
+			]);
+
+			expect(result.map((m) => m.role)).toEqual(['tool', 'user', 'user']);
+			expect(result[2].content).toBe('what do you see?');
+		});
+
+		it('replaces tool images with a note for models without image input', () => {
+			const result = toOpenAIMessages(
+				[userMessage([new vscode.LanguageModelToolResultPart('call-1', [png(1)])])],
+				false
+			);
+
+			expect(result).toEqual([
+				{
+					role: 'tool',
+					tool_call_id: 'call-1',
+					content: '[image/png returned by the tool, not shown: this model does not accept image input]'
+				}
+			]);
+		});
+
+		it('includes textual data parts and skips internal markers', () => {
+			const data = (value: string, mimeType: string) =>
+				new vscode.LanguageModelDataPart(new TextEncoder().encode(value), mimeType);
+			const result = toOpenAIMessages([
+				userMessage([
+					new vscode.LanguageModelToolResultPart('call-1', [
+						data('{"a":1}', 'application/json'),
+						data('plain', 'text/plain'),
+						data('ephemeral', 'cache_control')
+					])
+				])
+			]);
+
+			expect(result).toEqual([{ role: 'tool', tool_call_id: 'call-1', content: '{"a":1}\nplain' }]);
+		});
+	});
+
 	it('produces no user message when content is empty', () => {
 		const result = toOpenAIMessages([userMessage([])]);
 

@@ -288,7 +288,7 @@ describe('BifrostChatModelProvider.provideLanguageModelChatResponse', () => {
 		vi.mocked(streamChatCompletion).mockReset();
 	});
 
-	const modelInfo = { id: 'custom/model' } as unknown as import('vscode').LanguageModelChatInformation;
+	const modelInfo = { id: 'custom/model', capabilities: {} } as unknown as import('vscode').LanguageModelChatInformation;
 	const options = { toolMode: vscode.LanguageModelChatToolMode.Auto } as unknown as import('vscode').ProvideLanguageModelChatResponseOptions;
 
 	it('throws if bifrost is not configured', async () => {
@@ -464,6 +464,31 @@ describe('BifrostChatModelProvider.provideLanguageModelChatResponse', () => {
 
 		expect(vi.mocked(streamChatCompletion).mock.calls[0][2].profile).toBe('first');
 		expect(vi.mocked(streamChatCompletion).mock.calls[1][2].profile).toBeUndefined();
+	});
+
+	it.each([
+		{ imageInput: true, roles: ['tool', 'user'] },
+		{ imageInput: false, roles: ['tool'] }
+	])('sends images returned by tools only if the model accepts them (imageInput: $imageInput)', async ({ imageInput, roles }) => {
+		vi.mocked(streamChatCompletion).mockReturnValueOnce(streamOf([]));
+		const provider = new BifrostChatModelProvider(configureConnection(), noProfile);
+		const messages = [{
+			role: vscode.LanguageModelChatMessageRole.User,
+			content: [
+				new vscode.LanguageModelToolResultPart('call-1', [
+					new vscode.LanguageModelDataPart(new Uint8Array([1]), 'image/png')
+				])
+			],
+			name: undefined
+		}];
+
+		await provider.provideLanguageModelChatResponse(
+			{ ...modelInfo, capabilities: { imageInput } }, messages, options, { report: vi.fn() } as never, fakeToken()
+		);
+
+		const [, request] = vi.mocked(streamChatCompletion).mock.calls[0];
+		expect(request.messages.map((m) => m.role)).toEqual(roles);
+		expect(JSON.stringify(request.messages).includes('data:image/png;base64,')).toBe(imageInput);
 	});
 
 	it('ignores chunks with no choices', async () => {

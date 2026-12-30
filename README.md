@@ -19,7 +19,7 @@ The virtual key is stored in VS Code's encrypted Secret Storage, never in settin
 - Streaming chat responses.
 - Tool calling (for Copilot agent/edit mode).
 - Readable picker labels in the form `Provider: Model` (e.g. `GitHub Copilot: Claude Sonnet 5.5`). Bifrost's own display name is used when it reports one; otherwise the label is derived from the model id. The full id is still shown as the model's detail.
-- Image input for vision-capable models. Most Bifrost providers don't report input modalities, so when Bifrost is silent the extension checks another provider's copy of the same model, then Bifrost's public model registry (see below). Only models none of these know about are treated as text-only.
+- Image input for vision-capable models. Most Bifrost providers don't report input modalities, so when Bifrost is silent the extension checks another provider's copy of the same model, then Bifrost's public model registry (see below). Only models none of these know about are treated as text-only. Images returned by tools (e.g. integrated browser screenshots) are sent in a user message right after the tool results, since the Chat Completions `tool` role only takes text; for text-only models they are replaced by a short note.
 - Thinking-mode reasoning shown live as it streams, for gateways that send it (`reasoning_content` or `reasoning` on the delta). Display only — nothing is replayed back to the API on later turns, so this doesn't help with providers (e.g. DeepSeek) that require reasoning to be echoed back on subsequent tool-calling turns.
 
 ### Profiles

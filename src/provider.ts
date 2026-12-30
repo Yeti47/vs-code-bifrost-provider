@@ -106,7 +106,7 @@ export class BifrostChatModelProvider implements vscode.LanguageModelChatProvide
 		const tools = toOpenAITools(options.tools);
 		const request: OpenAIChatCompletionRequest = {
 			model: model.id,
-			messages: toOpenAIMessages(messages),
+			messages: toOpenAIMessages(messages, model.capabilities.imageInput === true),
 			stream: true,
 			tools,
 			tool_choice: tools ? toolModeToChoice(options.toolMode) : undefined
